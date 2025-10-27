@@ -1,0 +1,70 @@
+Project: Padel Court Booking & Access Control MVP
+
+Goal:
+Build a minimal viable product (MVP) for managing reservations and automated access to a single padel court.
+
+Core features:
+- Players create and cancel reservations via a web/mobile app.
+- Each reservation generates a unique 6-digit PIN.
+- The PIN is entered on a physical keypad connected to an ESP32 microcontroller.
+- The ESP32 validates the PIN with the backend over the Internet (HTTPS).
+- If valid, it triggers a relay to unlock a magnetic door lock.
+- The door stays unlocked until the reservation ends + 30 minutes.
+- The PIN becomes valid 15 minutes before the reservation start time.
+
+User roles:
+1. **Admin (owner)** — Full permissions: manage users, reservations, courts, logs, and manual unlock override.
+2. **Player** — Can create/cancel their own reservations and view the PIN of their reservations.
+
+Stack:
+- **Backend:** Node.js (Express or NestJS) + PostgreSQL + JWT Auth + HTTPS + argon2/bcrypt
+- **Firmware:** ESP32 (Arduino C++) communicating with backend via HTTPS or MQTT
+- **Frontend:** simple app/web client (React Native or React)
+- **Time zone:** Europe/Gibraltar
+
+Access rule:
+`Access allowed if now ∈ [start_ts - 15min, end_ts + 30min]`
+
+Hardware MVP:
+- ESP32 DevKitC (Wi-Fi)
+- Matrix keypad (3x4 or 4x4)
+- Relay 12V/10A (controls door lock)
+- 12V magnetic lock
+- Door sensor (reed switch)
+- 12V power supply + step-down 5V
+- NTP configured for Europe/Gibraltar
+
+Database schema (simplified):
+- **users(id, name, email, role[‘admin’|‘player’], password_hash)**
+- **courts(id, name, device_id)**
+- **reservations(id, court_id, user_id, start_ts, end_ts, pin_hash, status)**
+- **access_logs(id, court_id, reservation_id, event, ts)**
+- **devices(id, court_id, api_key_hash, last_seen)**
+
+APIs (MVP level):
+- POST /auth/login → JWT
+- POST /reservations → create reservation (returns PIN only to the owner)
+- GET /reservations/mine → list user’s reservations
+- DELETE /reservations/:id → cancel own reservation
+- POST /device/access/validate → validate PIN for access
+- POST /device/heartbeat → periodic ESP32 health signal
+- POST /admin/unlock-now → manual override (admin only)
+
+Validation logic (backend):
+- Match reservation where PIN hash is valid AND current time is within `[start_ts - 15min, end_ts + 30min]`
+- Return `{ decision: "ALLOW"|"DENY", unlock_until: <timestamp> }`
+- All events (success/failure) logged in `access_logs`.
+
+Security requirements:
+- HTTPS communication with HMAC-based device authentication (`deviceId + apiKey`).
+- Secure password and PIN hashing (argon2 or bcrypt).
+- Rate-limiting for invalid PIN attempts.
+- Heartbeat monitoring from ESP32 every 30s.
+- NTP for accurate time sync.
+
+Deliverables to generate:
+1. Project structure for backend (Express + PostgreSQL + Auth + routes).
+2. SQL script to create the database schema with constraints.
+3. Base firmware for ESP32 (C++ Arduino): keypad input → HTTPS POST validation → relay control + door sensor logic.
+
+Keep the code modular, readable, and easy to extend for multi-court support later.
